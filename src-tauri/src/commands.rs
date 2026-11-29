@@ -453,7 +453,7 @@ pub fn delete_app(app_handle: AppHandle, store: State<Store>, app_id: String) {
 
     let background = app_handle.state::<BackgroundApps>();
     background.0.lock().unwrap().remove(&app_id);
-    let _ = app_handle.remove_tray_by_id(&crate::layout::tray_id_for_app(&app_id));
+    remove_app_tray(&app_handle, &app_id);
 
     if let Some(app) = removed {
         crate::shortcuts::remove_shortcut(&app.id, &app.name);
@@ -912,7 +912,7 @@ pub fn unlock_app_window(
 
     let background = app_handle.state::<BackgroundApps>();
     background.0.lock().unwrap().remove(&app_id);
-    let _ = app_handle.remove_tray_by_id(&crate::layout::tray_id_for_app(&app_id));
+    remove_app_tray(&app_handle, &app_id);
 
     Ok(())
 }
@@ -1131,7 +1131,7 @@ pub async fn open_app(
         window.set_focus().map_err(|e| e.to_string())?;
         let background = app_handle.state::<BackgroundApps>();
         background.0.lock().unwrap().remove(&app_id);
-        let _ = app_handle.remove_tray_by_id(&crate::layout::tray_id_for_app(&app_id));
+        remove_app_tray(&app_handle, &app_id);
         return Ok(());
     }
 
@@ -1336,7 +1336,23 @@ fn lock_app(app_handle: &AppHandle, app_id: &str) {
 /// Show/Close menu. No-op if that app already has one.
 fn spawn_background_tray(app_handle: &AppHandle, app_id: &str) {
     let tray_id = crate::layout::tray_id_for_app(app_id);
-    if app_handle.tray_by_id(&tray_id).is_some() {
+    if let Some(_tray) = app_handle.tray_by_id(&tray_id) {
+        // On Linux the icon is kept (hidden) rather than removed, see
+        // `remove_app_tray`; bring it back, with the current name in case the
+        // app was renamed meanwhile (the icon itself is kept up to date by the
+        // icon-changing commands).
+        #[cfg(target_os = "linux")]
+        {
+            let name = {
+                let store = app_handle.state::<Store>();
+                let config = store.config.lock().unwrap();
+                config.apps.iter().find(|a| a.id == app_id).map(|a| a.name.clone())
+            };
+            if let Some(name) = name {
+                let _ = _tray.set_tooltip(Some(&name));
+            }
+            let _ = _tray.set_visible(true);
+        }
         return;
     }
 
@@ -1388,6 +1404,24 @@ fn spawn_background_tray(app_handle: &AppHandle, app_id: &str) {
     let _ = builder.build(app_handle);
 }
 
+/// Takes an app's tray icon away once the app is no longer in the tray.
+///
+/// On Linux it's only hidden, not removed: tray-icon's Linux backend never
+/// unregisters a removed icon's D-Bus object (its Drop just sets the
+/// indicator Passive), so a later icon with the same id in this process
+/// fails to register ("An object is already exported…") and the next
+/// backgrounding hides the window with no tray icon to bring it back.
+/// `spawn_background_tray` shows the kept icon again instead.
+fn remove_app_tray(app_handle: &AppHandle, app_id: &str) {
+    let tray_id = crate::layout::tray_id_for_app(app_id);
+    #[cfg(target_os = "linux")]
+    if let Some(tray) = app_handle.tray_by_id(&tray_id) {
+        let _ = tray.set_visible(false);
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = app_handle.remove_tray_by_id(&tray_id);
+}
+
 /// Brings a backgrounded app's window back (tray icon click or "Mostra").
 /// If it re-locked itself while backgrounded, this shows the window with a
 /// PIN overlay over its content instead of restoring it outright; the
@@ -1408,7 +1442,7 @@ pub fn show_background_app(app_handle: AppHandle, app_id: String) -> Result<(), 
 
     let background = app_handle.state::<BackgroundApps>();
     background.0.lock().unwrap().remove(&app_id);
-    let _ = app_handle.remove_tray_by_id(&crate::layout::tray_id_for_app(&app_id));
+    remove_app_tray(&app_handle, &app_id);
     Ok(())
 }
 
@@ -1423,7 +1457,7 @@ pub fn close_background_app(app_handle: &AppHandle, app_id: &str) {
     background.0.lock().unwrap().remove(app_id);
     let locked = app_handle.state::<LockedApps>();
     locked.0.lock().unwrap().remove(app_id);
-    let _ = app_handle.remove_tray_by_id(&crate::layout::tray_id_for_app(app_id));
+    remove_app_tray(app_handle, app_id);
 }
 
 /// Same as `close_background_app`, exposed to the frontend so a visible
