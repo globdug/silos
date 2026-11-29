@@ -306,10 +306,7 @@ fn mime_for_extension(ext: &str) -> &'static str {
 }
 
 fn content_geometry(window: &Window, sidebar_width: f64) -> Result<(f64, f64), String> {
-    let logical = window
-        .inner_size()
-        .map_err(|e| e.to_string())?
-        .to_logical::<f64>(window.scale_factor().map_err(|e| e.to_string())?);
+    let logical = crate::layout::content_size(window)?;
     Ok(((logical.width - sidebar_width).max(0.0), logical.height))
 }
 
@@ -846,24 +843,16 @@ fn show_lock_overlay(app_handle: &AppHandle, app_id: &str) -> Result<(), String>
         }
     }
 
-    let logical = window
-        .inner_size()
-        .map_err(|e| e.to_string())?
-        .to_logical::<f64>(window.scale_factor().map_err(|e| e.to_string())?);
+    let logical = crate::layout::content_size(&window)?;
     let overlay_label = lock_overlay_label(app_id);
 
     if let Some(overlay) = app_handle.get_webview(&overlay_label) {
         overlay.show().map_err(|e| e.to_string())?;
-        overlay
-            .set_position(LogicalPosition::new(0.0, 0.0))
-            .map_err(|e| e.to_string())?;
-        overlay
-            .set_size(LogicalSize::new(logical.width, logical.height))
+        crate::layout::set_child_bounds(&overlay, LogicalPosition::new(0.0, 0.0), LogicalSize::new(logical.width, logical.height))
             .map_err(|e| e.to_string())?;
     } else {
         let overlay_url = WebviewUrl::App(format!("index.html?unlockApp={app_id}").into());
-        window
-            .add_child(
+        crate::layout::add_child_webview(&window,
                 WebviewBuilder::new(&overlay_label, overlay_url).background_color(APP_BG),
                 LogicalPosition::new(0.0, 0.0),
                 LogicalSize::new(logical.width, logical.height),
@@ -1225,15 +1214,11 @@ pub async fn open_app(
         icon_rounded,
     );
 
-    let logical_size = window
-        .inner_size()
-        .map_err(|e| e.to_string())?
-        .to_logical::<f64>(window.scale_factor().map_err(|e| e.to_string())?);
+    let logical_size = crate::layout::content_size(&window)?;
 
     let sidebar_width = widths.get(&app_id);
     let sidebar_url = WebviewUrl::App(format!("index.html?appId={app_id}").into());
-    window
-        .add_child(
+    crate::layout::add_child_webview(&window,
             WebviewBuilder::new(sidebar_label(&app_id), sidebar_url).background_color(APP_BG),
             LogicalPosition::new(0.0, 0.0),
             LogicalSize::new(sidebar_width, logical_size.height),
@@ -1547,41 +1532,37 @@ fn remember_last_tabs_and_clear(app_handle: &AppHandle, app_id: &str) {
     }
 }
 
-fn resize_children(app_handle: &AppHandle, app_id: &str) {
+pub(crate) fn resize_children(app_handle: &AppHandle, app_id: &str) {
     let Some(window) = app_handle.get_window(&app_window_label(app_id)) else {
         return;
     };
-    let (Ok(size), Ok(scale)) = (window.inner_size(), window.scale_factor()) else {
+    let Ok(logical_size) = crate::layout::content_size(&window) else {
         return;
     };
-    let logical_size = size.to_logical::<f64>(scale);
     let sidebar_width = app_handle.state::<SidebarWidths>().get(app_id);
     let content_width = (logical_size.width - sidebar_width).max(0.0);
     let tab_height = (logical_size.height - TOOLBAR_HEIGHT).max(0.0);
 
     if let Some(sidebar) = app_handle.get_webview(&sidebar_label(app_id)) {
-        let _ = sidebar.set_size(LogicalSize::new(sidebar_width, logical_size.height));
+        let _ = crate::layout::set_child_bounds(&sidebar, LogicalPosition::new(0.0, 0.0), LogicalSize::new(sidebar_width, logical_size.height));
     }
 
     let toolbar_prefix = toolbar_prefix(app_id);
     for (label, webview) in app_handle.webviews() {
         if label.starts_with(&toolbar_prefix) {
-            let _ = webview.set_position(LogicalPosition::new(sidebar_width, 0.0));
-            let _ = webview.set_size(LogicalSize::new(content_width, TOOLBAR_HEIGHT));
+            let _ = crate::layout::set_child_bounds(&webview, LogicalPosition::new(sidebar_width, 0.0), LogicalSize::new(content_width, TOOLBAR_HEIGHT));
         }
     }
 
     let tab_prefix = tab_prefix_for_app(app_id);
     for (label, webview) in app_handle.webviews() {
         if label.starts_with(&tab_prefix) {
-            let _ = webview.set_position(LogicalPosition::new(sidebar_width, TOOLBAR_HEIGHT));
-            let _ = webview.set_size(LogicalSize::new(content_width, tab_height));
+            let _ = crate::layout::set_child_bounds(&webview, LogicalPosition::new(sidebar_width, TOOLBAR_HEIGHT), LogicalSize::new(content_width, tab_height));
         }
     }
 
     if let Some(overlay) = app_handle.get_webview(&lock_overlay_label(app_id)) {
-        let _ = overlay.set_position(LogicalPosition::new(0.0, 0.0));
-        let _ = overlay.set_size(LogicalSize::new(logical_size.width, logical_size.height));
+        let _ = crate::layout::set_child_bounds(&overlay, LogicalPosition::new(0.0, 0.0), LogicalSize::new(logical_size.width, logical_size.height));
     }
 }
 
@@ -1855,16 +1836,11 @@ fn show_subspace_tabs(
 
     if let Some(toolbar) = app_handle.get_webview(&target_toolbar) {
         toolbar.show().map_err(|e| e.to_string())?;
-        toolbar
-            .set_position(LogicalPosition::new(sidebar_width, 0.0))
-            .map_err(|e| e.to_string())?;
-        toolbar
-            .set_size(LogicalSize::new(content_width, TOOLBAR_HEIGHT))
+        crate::layout::set_child_bounds(&toolbar, LogicalPosition::new(sidebar_width, 0.0), LogicalSize::new(content_width, TOOLBAR_HEIGHT))
             .map_err(|e| e.to_string())?;
     } else {
         let toolbar_url = WebviewUrl::App(format!("index.html?toolbarApp={app_id}&toolbarSubspace={subspace_id}").into());
-        window
-            .add_child(
+        crate::layout::add_child_webview(&window,
                 WebviewBuilder::new(&target_toolbar, toolbar_url).background_color(APP_BG),
                 LogicalPosition::new(sidebar_width, 0.0),
                 LogicalSize::new(content_width, TOOLBAR_HEIGHT),
@@ -1879,11 +1855,7 @@ fn show_subspace_tabs(
         let label = tab_label(app_id, subspace_id, &tab_id);
         if let Some(webview) = app_handle.get_webview(&label) {
             webview.show().map_err(|e| e.to_string())?;
-            webview
-                .set_position(LogicalPosition::new(sidebar_width, TOOLBAR_HEIGHT))
-                .map_err(|e| e.to_string())?;
-            webview
-                .set_size(LogicalSize::new(content_width, (window_height - TOOLBAR_HEIGHT).max(0.0)))
+            crate::layout::set_child_bounds(&webview, LogicalPosition::new(sidebar_width, TOOLBAR_HEIGHT), LogicalSize::new(content_width, (window_height - TOOLBAR_HEIGHT).max(0.0)))
                 .map_err(|e| e.to_string())?;
             return Ok(());
         }
@@ -2114,8 +2086,7 @@ fn open_tab_internal(
     {
         webview_builder = webview_builder.data_store_identifier(crate::platform::webview::mac_data_store_id(&data_slug, &session_group));
     }
-    let tab_webview = window
-        .add_child(
+    let tab_webview = crate::layout::add_child_webview(&window,
             webview_builder
                 // Tauri's own drag-drop handler intercepts OS file drops before
                 // WebView2 can dispatch native HTML5 drop events to page JS,

@@ -1,6 +1,7 @@
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
+use tauri::{LogicalPosition, LogicalSize};
 
 pub const SIDEBAR_WIDTH_COLLAPSED: f64 = 72.0;
 pub const SIDEBAR_WIDTH_EXPANDED: f64 = 260.0;
@@ -136,3 +137,48 @@ pub fn lock_overlay_label(app_id: &str) -> String {
 }
 
 pub const GLOBAL_SETTINGS_LABEL: &str = "global-settings";
+
+/// Adds a child webview to `window` at the given bounds. Use this instead of
+/// `Window::add_child` directly: on Linux the child also has to be moved into
+/// an absolute-positioning container, see `platform::linux::child_layout`.
+pub fn add_child_webview(
+    window: &tauri::Window,
+    builder: tauri::webview::WebviewBuilder<tauri::Wry>,
+    position: LogicalPosition<f64>,
+    size: LogicalSize<f64>,
+) -> tauri::Result<tauri::Webview> {
+    let webview = window.add_child(builder, position, size)?;
+    #[cfg(target_os = "linux")]
+    {
+        let app_handle = tauri::Manager::app_handle(window).clone();
+        let app_id = window.label().strip_prefix("app-").unwrap_or_default().to_string();
+        crate::platform::linux::child_layout::adopt(&webview, position.x, position.y, size.width, size.height, move || {
+            crate::commands::resize_children(&app_handle, &app_id)
+        });
+    }
+    Ok(webview)
+}
+
+/// Logical size of the area child webviews are laid out in. On Linux that
+/// excludes the GTK client-side titlebar/shadows `inner_size` includes; see
+/// `platform::linux::child_layout::content_size`.
+pub fn content_size(window: &tauri::Window) -> Result<LogicalSize<f64>, String> {
+    #[cfg(target_os = "linux")]
+    if let Some((width, height)) = crate::platform::linux::child_layout::content_size(window) {
+        return Ok(LogicalSize::new(width, height));
+    }
+    let scale = window.scale_factor().map_err(|e| e.to_string())?;
+    Ok(window.inner_size().map_err(|e| e.to_string())?.to_logical::<f64>(scale))
+}
+
+/// Moves/resizes a child webview created by [`add_child_webview`]. Use this
+/// instead of `set_position` + `set_size`, which do nothing on Linux.
+pub fn set_child_bounds(webview: &tauri::Webview, position: LogicalPosition<f64>, size: LogicalSize<f64>) -> tauri::Result<()> {
+    #[cfg(target_os = "linux")]
+    return crate::platform::linux::child_layout::set_bounds(webview, position.x, position.y, size.width, size.height);
+    #[cfg(not(target_os = "linux"))]
+    {
+        webview.set_position(position)?;
+        webview.set_size(size)
+    }
+}
