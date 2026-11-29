@@ -104,14 +104,22 @@ fn finish_update_handover(args: &[String]) {
             let _ = CloseHandle(handle);
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    {
+        let proc_dir = std::path::PathBuf::from(format!("/proc/{old_pid}"));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while proc_dir.exists() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         let _ = old_pid;
         std::thread::sleep(std::time::Duration::from_secs(2));
     }
 
     if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf())) {
-        let _ = std::fs::remove_file(dir.join("silos.old.exe"));
+        let _ = std::fs::remove_file(dir.join(updater::STAGED_OLD));
     }
 }
 

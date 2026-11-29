@@ -1,14 +1,41 @@
-//! Self-update for the portable `silos.exe`: checks the latest GitHub release,
-//! downloads and verifies the new exe, swaps it in place and restarts.
+//! Self-update for the portable binary: checks the latest GitHub release,
+//! downloads and verifies the new executable, swaps it in place and restarts.
 //! `tauri-plugin-updater` isn't usable here — on Windows it only supports
 //! installer (NSIS/MSI) bundles, and Silos ships as a bare exe.
+//!
+//! Each OS downloads its own release asset; a release missing the current
+//! OS's asset is simply not offered as an update on that OS.
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 const LATEST_RELEASE_URL: &str = "https://api.github.com/repos/globdug/silos/releases/latest";
-const EXE_ASSET: &str = "silos.exe";
+#[cfg(windows)]
+pub const EXE_ASSET: &str = "silos.exe";
+#[cfg(windows)]
 const SHA_ASSET: &str = "silos.exe.sha256";
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub const EXE_ASSET: &str = "silos-linux-x86_64";
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+const SHA_ASSET: &str = "silos-linux-x86_64.sha256";
+// No published build for other targets yet: an asset name no release
+// carries, so the updater never offers anything there.
+#[cfg(not(any(windows, all(target_os = "linux", target_arch = "x86_64"))))]
+pub const EXE_ASSET: &str = "silos-unsupported-platform";
+#[cfg(not(any(windows, all(target_os = "linux", target_arch = "x86_64"))))]
+const SHA_ASSET: &str = "silos-unsupported-platform.sha256";
+
+/// Names the running binary is staged under / moved aside to during the swap
+/// (siblings of the executable). The `.old` one is removed by the restarted
+/// process in `lib.rs::finish_update_handover`.
+#[cfg(windows)]
+pub const STAGED_NEW: &str = "silos.new.exe";
+#[cfg(windows)]
+pub const STAGED_OLD: &str = "silos.old.exe";
+#[cfg(not(windows))]
+pub const STAGED_NEW: &str = "silos.new";
+#[cfg(not(windows))]
+pub const STAGED_OLD: &str = "silos.old";
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct UpdateInfo {
@@ -165,25 +192,31 @@ mod tests {
 
     #[test]
     fn pick_update_returns_urls_for_newer_release() {
-        let r = release("v0.3.0", false, false, &["silos.exe", "silos.exe.sha256"]);
+        let r = release("v0.3.0", false, false, &[EXE_ASSET, SHA_ASSET]);
         let picked = pick_update(&r, "0.2.0").unwrap();
         assert_eq!(picked.info.version, "0.3.0");
-        assert_eq!(picked.exe_url, "https://example.test/silos.exe");
-        assert_eq!(picked.sha_url, "https://example.test/silos.exe.sha256");
+        assert_eq!(picked.exe_url, format!("https://example.test/{EXE_ASSET}"));
+        assert_eq!(picked.sha_url, format!("https://example.test/{SHA_ASSET}"));
     }
 
     #[test]
     fn pick_update_needs_the_checksum_asset() {
-        let r = release("v0.3.0", false, false, &["silos.exe"]);
+        let r = release("v0.3.0", false, false, &[EXE_ASSET]);
         assert_eq!(pick_update(&r, "0.2.0"), None);
     }
 
     #[test]
     fn pick_update_skips_draft_prerelease_and_same_version() {
-        let assets = ["silos.exe", "silos.exe.sha256"];
+        let assets = [EXE_ASSET, SHA_ASSET];
         assert_eq!(pick_update(&release("v0.3.0", true, false, &assets), "0.2.0"), None);
         assert_eq!(pick_update(&release("v0.3.0", false, true, &assets), "0.2.0"), None);
         assert_eq!(pick_update(&release("v0.2.0", false, false, &assets), "0.2.0"), None);
+    }
+
+    #[test]
+    fn pick_update_ignores_other_platforms_assets() {
+        let r = release("v0.3.0", false, false, &["silos-other-os", "silos-other-os.sha256"]);
+        assert_eq!(pick_update(&r, "0.2.0"), None);
     }
 
     // sha256("abc")

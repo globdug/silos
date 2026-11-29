@@ -3427,8 +3427,8 @@ pub async fn install_update(app_handle: AppHandle) -> Result<(), String> {
 
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let dir = exe.parent().ok_or("cannot locate the app folder")?.to_path_buf();
-    let new_path = dir.join("silos.new.exe");
-    let old_path = dir.join("silos.old.exe");
+    let new_path = dir.join(crate::updater::STAGED_NEW);
+    let old_path = dir.join(crate::updater::STAGED_OLD);
 
     let progress_handle = app_handle.clone();
     let bytes = crate::updater::download(&picked.exe_url, move |done, total| {
@@ -3441,6 +3441,14 @@ pub async fn install_update(app_handle: AppHandle) -> Result<(), String> {
     }
 
     std::fs::write(&new_path, &bytes).map_err(|e| format!("cannot write to the app folder: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Err(e) = std::fs::set_permissions(&new_path, std::fs::Permissions::from_mode(0o755)) {
+            let _ = std::fs::remove_file(&new_path);
+            return Err(format!("cannot write to the app folder: {e}"));
+        }
+    }
 
     let snapshot = open_apps_snapshot(&app_handle);
     close_all_apps(&app_handle);
