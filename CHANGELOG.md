@@ -6,6 +6,7 @@
 - Linux build (tested on Fedora KDE Plasma). `scripts/install-linux.sh` copies the built binary into a portable folder (`~/Applications/Silos` by default, its `data/` next to it) and adds Silos to the Start menu (`.desktop` entry + icons under `~/.local/share`), no root needed. `--uninstall` removes the menu entry and icons and leaves the data alone.
 - On Linux (Wayland) each app gets its own taskbar entry with its own icon, instead of all windows being grouped under Silos.
 - On Linux the app window's sidebar, toolbar and page are laid out side by side as on Windows; they were stacked on top of each other, and overflowed the window's right and bottom edges.
+- `scripts/install-linux.sh` no longer sets `StartupWMClass=silos` on the Silos menu entry: KDE matched every app window to it, so they all showed up in the taskbar as Silos. Run the script again to fix an existing install.
 
 ### Fixed
 - The in-app updater always downloaded `silos.exe`, so on Linux it would have replaced the binary with the Windows one. Each system now downloads its own release file (`silos-linux-x86_64` on Linux), and releases now include a Linux build.

@@ -96,9 +96,14 @@ Path=$INSTALL_DIR
 Icon=$APP_ID
 Terminal=false
 Categories=Network;
-StartupWMClass=$APP_ID
 StartupNotify=true
 EOF
+# No StartupWMClass here on purpose: KWin reports every Silos window's
+# resource name as the executable name ("silos"), and Plasma's task manager
+# matches that against StartupWMClass before anything else — so
+# StartupWMClass=silos would pull every webapp window onto this entry,
+# overriding their own silos-<id>.desktop launchers. The dashboard still
+# maps here through its app_id ("silos") matching this file's name.
 
 refresh_caches
 
