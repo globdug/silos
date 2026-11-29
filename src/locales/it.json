@@ -55,7 +55,7 @@
       "hibernateDelayLabel": "Sospendi sottospazio dopo (minuti)",
       "hibernateDelayHint": "Passando a un altro sottospazio, quello lasciato viene chiuso (libera memoria) dopo questo tempo di inattività, se non ci torni prima. 0 = subito.",
       "shortcutHeading": "Collegamento nel menu Start",
-      "shortcutHint": "Riscrive il collegamento dal nome e dall'icona attuali dell'app, puntando a questo silos.exe. Usalo se il collegamento manca, ha l'icona sbagliata o ha smesso di funzionare dopo aver spostato la cartella di Silos.",
+      "shortcutHint": "Riscrive il collegamento dal nome e dall'icona attuali dell'app, puntando a questo eseguibile di Silos. Usalo se il collegamento manca, ha l'icona sbagliata o ha smesso di funzionare dopo aver spostato la cartella di Silos.",
       "shortcutButton": "Rigenera collegamento",
       "shortcutDone": "Collegamento nel menu Start rigenerato.",
       "shortcutFailed": "Impossibile rigenerare il collegamento nel menu Start."
