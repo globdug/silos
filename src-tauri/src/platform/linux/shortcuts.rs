@@ -35,7 +35,15 @@ fn applications_dir() -> Option<PathBuf> {
 /// facade still does remove+recreate uniformly across platforms for
 /// simplicity; harmless here since the filename doesn't change anyway.
 fn desktop_path(app_id: &str) -> Option<PathBuf> {
-    Some(applications_dir()?.join(format!("silos-{}.desktop", crate::shortcuts::sanitize_filename(app_id))))
+    Some(applications_dir()?.join(format!("{}.desktop", desktop_id(app_id))))
+}
+
+/// The launcher's desktop-file ID (basename without `.desktop`). The webapp
+/// window advertises the same string as its Wayland app_id / StartupWMClass
+/// (see `platform::linux::window_identity`), which is how the compositor
+/// links the window to this launcher's name and icon in the taskbar.
+pub fn desktop_id(app_id: &str) -> String {
+    format!("silos-{}", crate::shortcuts::sanitize_filename(app_id))
 }
 
 /// Renders and PNG-encodes the icon (Desktop Entry `Icon=` accepts either an
@@ -116,20 +124,47 @@ pub fn create_shortcut(
          {icon_line}\
          Terminal=false\n\
          NoDisplay=false\n\
-         Categories=Network;\n",
+         Categories=Network;\n\
+         StartupWMClass={wm_class}\n",
         name = escape_name(app_name),
+        wm_class = desktop_id(app_id),
         exe = quote_exec_arg(exe_str),
         app_id = app_id,
         icon_line = icon_line,
     );
 
-    let _ = std::fs::write(&path, contents);
+    // Called on every app launch: rewrite (and poke the menu cache) only on
+    // an actual change, so a launch doesn't trigger a needless rebuild.
+    if std::fs::read_to_string(&path).ok().as_deref() == Some(contents.as_str()) {
+        return;
+    }
+    if std::fs::write(&path, contents).is_ok() {
+        refresh_menu_cache();
+    }
+}
+
+/// KDE Plasma reads launchers through its KSycoca cache; it notices new
+/// files on its own, but only after a delay — rebuild right away so the
+/// window that's about to open already finds its icon. Fire-and-forget on
+/// a thread (it takes ~1s); harmless no-op on desktops without it.
+fn refresh_menu_cache() {
+    std::thread::spawn(|| {
+        for tool in ["kbuildsycoca6", "kbuildsycoca5"] {
+            let status = std::process::Command::new(tool)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status();
+            if status.is_ok() {
+                break;
+            }
+        }
+    });
 }
 
 pub fn remove_shortcut(app_id: &str, _app_name: &str) {
     if let Some(path) = desktop_path(app_id) {
-        if path.exists() {
-            let _ = std::fs::remove_file(path);
+        if path.exists() && std::fs::remove_file(path).is_ok() {
+            refresh_menu_cache();
         }
     }
 }

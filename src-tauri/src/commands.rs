@@ -1204,6 +1204,11 @@ pub async fn open_app(
         |f| window.run_on_main_thread(f),
         &crate::platform::windows::winid::aumid_for_slug("Silos.WebApp", &data_slug),
     );
+    #[cfg(target_os = "linux")]
+    crate::platform::linux::window_identity::set_window_app_id(
+        &window,
+        &crate::platform::linux::shortcuts::desktop_id(&app_id),
+    );
 
     // Regenerated on every launch, not just on explicit icon/style edits:
     // the Start Menu shortcut shares this window's AUMID, and Windows can

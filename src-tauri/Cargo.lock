@@ -3782,6 +3782,7 @@ version = "0.4.1"
 dependencies = [
  "argon2",
  "base64 0.22.1",
+ "gtk",
  "ico",
  "image",
  "mac-notification-sys",

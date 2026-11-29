@@ -4,6 +4,7 @@
 
 ### Added
 - Linux build (tested on Fedora KDE Plasma). `scripts/install-linux.sh` copies the built binary into a portable folder (`~/Applications/Silos` by default, its `data/` next to it) and adds Silos to the Start menu (`.desktop` entry + icons under `~/.local/share`), no root needed. `--uninstall` removes the menu entry and icons and leaves the data alone.
+- On Linux (Wayland) each app gets its own taskbar entry with its own icon, instead of all windows being grouped under Silos.
 
 ## [0.4.1] - 2026-11-26
 
