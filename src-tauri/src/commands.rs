@@ -1194,6 +1194,8 @@ pub async fn open_app(
         &crate::platform::windows::winid::aumid_for_slug("Silos.WebApp", &data_slug),
     );
     #[cfg(target_os = "linux")]
+    crate::platform::linux::titlebar::keep_buttons_clickable(&window);
+    #[cfg(target_os = "linux")]
     crate::platform::linux::window_identity::set_window_app_id(
         &window,
         &crate::platform::linux::shortcuts::desktop_id(&app_id),

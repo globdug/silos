@@ -7,6 +7,7 @@
 - On Linux (Wayland) each app gets its own taskbar entry with its own icon, instead of all windows being grouped under Silos.
 - On Linux the app window's sidebar, toolbar and page are laid out side by side as on Windows; they were stacked on top of each other, and overflowed the window's right and bottom edges.
 - `scripts/install-linux.sh` no longer sets `StartupWMClass=silos` on the Silos menu entry: KDE matched every app window to it, so they all showed up in the taskbar as Silos. Run the script again to fix an existing install.
+- On Linux the minimize / maximize / close buttons of an app window didn't react to clicks until the window had been maximized and restored once.
 
 ### Fixed
 - The in-app updater always downloaded `silos.exe`, so on Linux it would have replaced the binary with the Windows one. Each system now downloads its own release file (`silos-linux-x86_64` on Linux), and releases now include a Linux build.
