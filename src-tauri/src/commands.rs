@@ -285,6 +285,24 @@ fn apply_window_icon(
     }
 }
 
+/// Shows an app window and gives it focus. On Linux this goes through
+/// `window_identity::show_window`, so the window carries its own taskbar
+/// identity from the moment it appears instead of briefly being "silos".
+fn show_app_window(window: &Window, app_id: &str) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    return crate::platform::linux::window_identity::show_window(
+        window,
+        &crate::platform::linux::shortcuts::desktop_id(app_id),
+    )
+    .map_err(|e| e.to_string());
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = app_id;
+        window.show().map_err(|e| e.to_string())?;
+        window.set_focus().map_err(|e| e.to_string())
+    }
+}
+
 fn notify_sidebar(app_handle: &AppHandle, app_id: &str) {
     let _ = app_handle.emit_to(sidebar_label(app_id), "app-data-changed", ());
 }
@@ -854,8 +872,7 @@ fn show_lock_overlay(app_handle: &AppHandle, app_id: &str) -> Result<(), String>
             .map_err(|e| e.to_string())?;
     }
 
-    window.show().map_err(|e| e.to_string())?;
-    window.set_focus().map_err(|e| e.to_string())?;
+    show_app_window(&window, &app_id)?;
     Ok(())
 }
 
@@ -1121,8 +1138,7 @@ pub async fn open_app(
             }
         }
 
-        window.show().map_err(|e| e.to_string())?;
-        window.set_focus().map_err(|e| e.to_string())?;
+        show_app_window(&window, &app_id)?;
         let background = app_handle.state::<BackgroundApps>();
         background.0.lock().unwrap().remove(&app_id);
         crate::tray::hide(&app_handle, &app_id);
@@ -1245,8 +1261,15 @@ pub async fn open_app(
         show_lock_overlay(&app_handle, &app_id)?;
     }
 
-    window.show().map_err(|e| e.to_string())?;
-    window.set_focus().map_err(|e| e.to_string())?;
+    // The launcher written by `create_shortcut` above must be in KDE's menu
+    // cache before the window appears, or the taskbar groups it under Silos.
+    #[cfg(target_os = "linux")]
+    let _ = tauri::async_runtime::spawn_blocking(|| {
+        crate::platform::linux::shortcuts::wait_for_menu_cache(std::time::Duration::from_secs(5))
+    })
+    .await;
+
+    show_app_window(&window, &app_id)?;
 
     let event_handle = app_handle.clone();
     let event_app_id = app_id.clone();
@@ -1340,8 +1363,7 @@ pub fn show_background_app(app_handle: AppHandle, app_id: String) -> Result<(), 
     let window = app_handle
         .get_window(&app_window_label(&app_id))
         .ok_or("app window not open")?;
-    window.show().map_err(|e| e.to_string())?;
-    window.set_focus().map_err(|e| e.to_string())?;
+    show_app_window(&window, &app_id)?;
 
     let background = app_handle.state::<BackgroundApps>();
     background.0.lock().unwrap().remove(&app_id);

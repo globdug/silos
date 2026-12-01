@@ -10,10 +10,15 @@
 //! per window; we point it at the `silos-<app_id>.desktop` launcher written
 //! by `platform::linux::shortcuts`, whose `Icon=` is the webapp's own icon.
 //!
-//! GTK re-creates the `xdg_toplevel` (resetting app_id to the process
-//! default) every time a window is shown, so the override is re-applied on
-//! each `map-event` — needed since app windows are built hidden and also get
-//! hidden/re-shown by the tray's run-in-background mode.
+//! GTK re-creates the `xdg_toplevel` every time a window is shown, with the
+//! process default app_id (`g_get_prgname()`), and the override can only be
+//! applied once it exists. That's too late for Plasma's task manager: a
+//! window that appears as "silos" while the dashboard is open is put in the
+//! dashboard's group, and a later app_id change doesn't move it out. So
+//! `show_window` swaps the program name for the window's id while GTK
+//! creates the toplevel, giving it the right app_id from its first commit.
+//! The `map-event` override stays as a safety net for shows that don't go
+//! through `show_window`.
 //!
 //! X11 sessions are not handled (WM_CLASS can't be changed on an already
 //! realized GTK window through public API); the window keeps the process
@@ -56,4 +61,25 @@ pub fn set_window_app_id(window: &tauri::Window, desktop_id: &str) {
             }
         }
     });
+}
+
+/// Shows and focuses the window with `desktop_id` as its Wayland app_id from
+/// the start (see the module docs). Done in one main-thread closure, with
+/// GTK calls rather than Tauri's `show()`/`set_focus()`, which tao queues
+/// and runs later: the program name has to be swapped exactly around the
+/// moment GTK maps the window. Once mapped, tao sees it as visible like any
+/// other shown window.
+pub fn show_window(window: &tauri::Window, desktop_id: &str) -> tauri::Result<()> {
+    let desktop_id = desktop_id.to_string();
+    let target = window.clone();
+    window.run_on_main_thread(move || {
+        let Ok(gtk_window) = target.gtk_window() else { return };
+        if !gtk_window.is_visible() {
+            let original = gtk::glib::prgname();
+            gtk::glib::set_prgname(Some(&desktop_id));
+            gtk_window.show_all();
+            gtk::glib::set_prgname(original.as_deref());
+        }
+        gtk_window.present();
+    })
 }

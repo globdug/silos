@@ -14,6 +14,8 @@
 //! picked up on distros that set it non-default.
 
 use std::path::PathBuf;
+use std::sync::{Condvar, Mutex};
+use std::time::Duration;
 
 /// XDG "applications" dir shortcuts must land in to show up in the app
 /// menu, honoring `XDG_DATA_HOME` when set (falls back to the spec's
@@ -143,11 +145,15 @@ pub fn create_shortcut(
     }
 }
 
+/// Number of menu-cache rebuilds still running, see `wait_for_menu_cache`.
+static PENDING_CACHE_REBUILDS: (Mutex<usize>, Condvar) = (Mutex::new(0), Condvar::new());
+
 /// KDE Plasma reads launchers through its KSycoca cache; it notices new
 /// files on its own, but only after a delay — rebuild right away so the
-/// window that's about to open already finds its icon. Fire-and-forget on
-/// a thread (it takes ~1s); harmless no-op on desktops without it.
+/// window that's about to open already finds its icon. Runs on a thread (it
+/// takes ~1s); harmless no-op on desktops without it.
 fn refresh_menu_cache() {
+    *PENDING_CACHE_REBUILDS.0.lock().unwrap() += 1;
     std::thread::spawn(|| {
         for tool in ["kbuildsycoca6", "kbuildsycoca5"] {
             let status = std::process::Command::new(tool)
@@ -158,7 +164,22 @@ fn refresh_menu_cache() {
                 break;
             }
         }
+        let (count, done) = &PENDING_CACHE_REBUILDS;
+        *count.lock().unwrap() -= 1;
+        done.notify_all();
     });
+}
+
+/// Blocks until the menu-cache rebuilds started by `refresh_menu_cache` are
+/// done, or `timeout` passes. Called before a webapp window is first shown:
+/// Plasma's task manager looks the window's app_id up in that cache when the
+/// window appears, and if the launcher isn't there yet (an app opened right
+/// after being created) it falls back to matching the process, groups the
+/// window under Silos, and doesn't look again while the window lives.
+pub fn wait_for_menu_cache(timeout: Duration) {
+    let (count, done) = &PENDING_CACHE_REBUILDS;
+    let guard = count.lock().unwrap();
+    let _ = done.wait_timeout_while(guard, timeout, |pending| *pending > 0);
 }
 
 pub fn remove_shortcut(app_id: &str, _app_name: &str) {
