@@ -412,6 +412,7 @@ pub fn create_app(
         icon: icon.clone(),
         icon_background_color: icon_background_color.clone().or_else(default_icon_background),
         start_url: Some(url.clone()),
+        last_url: None,
     };
     let app = WebApp {
         id: app_id,
@@ -535,6 +536,7 @@ pub fn create_subspace(
         icon,
         icon_background_color: icon_background_color.or_else(default_icon_background),
         start_url: start_url.filter(|u| !u.trim().is_empty()),
+        last_url: None,
     };
 
     let mut config = store.config.lock().unwrap();
@@ -760,6 +762,10 @@ pub fn set_app_url(app_handle: AppHandle, store: State<Store>, app_id: String, u
     let mut config = store.config.lock().unwrap();
     if let Some(app) = config.apps.iter_mut().find(|a| a.id == app_id) {
         app.url = url;
+        // Subspaces using the app URL as their home land on the new one.
+        for s in app.subspaces.iter_mut().filter(|s| s.start_url.is_none()) {
+            s.last_url = None;
+        }
     }
     drop(config);
     store.save();
@@ -1020,6 +1026,8 @@ pub fn set_subspace_start_url(
         .and_then(|a| a.subspaces.iter_mut().find(|s| s.id == subspace_id))
     {
         s.start_url = start_url.filter(|u| !u.trim().is_empty());
+        // A new home page is where the user wants to land next time.
+        s.last_url = None;
     }
     drop(config);
     store.save();
@@ -1468,7 +1476,7 @@ pub fn set_app_hibernate_delay_secs(app_handle: AppHandle, store: State<Store>, 
 /// children of that window), so on reopen there'd be nothing to show and a
 /// fresh blank tab would be created at the app/subspace's default URL. To
 /// make reopening land back where the user left off, each subspace's last
-/// active tab URL is saved as its start_url, and the now-dangling tab
+/// active tab URL is saved as its last_url, and the now-dangling tab
 /// entries are dropped from the registry so the toolbar doesn't show tabs
 /// whose webviews no longer exist.
 fn remember_last_tabs_and_clear(app_handle: &AppHandle, app_id: &str) {
@@ -1492,7 +1500,7 @@ fn remember_last_tabs_and_clear(app_handle: &AppHandle, app_id: &str) {
                     continue;
                 };
                 if let Some(subspace) = app.subspaces.iter_mut().find(|s| s.id == subspace_id) {
-                    subspace.start_url = Some(active_url);
+                    subspace.last_url = Some(active_url);
                 }
             }
         }
@@ -1596,7 +1604,7 @@ fn schedule_subspace_hibernate(app_handle: &AppHandle, app_id: &str, subspace_id
     });
 }
 
-/// Saves a subspace's currently active tab URL as its `start_url`, so
+/// Saves a subspace's currently active tab URL as its `last_url`, so
 /// closing its webview(s) (hibernation, see `schedule_subspace_hibernate`)
 /// can reload the same page next time it's selected instead of resetting to
 /// the app/subspace's original default. Same one-tab-remembered tradeoff
@@ -1615,7 +1623,7 @@ fn remember_subspace_start_url(app_handle: &AppHandle, app_id: &str, subspace_id
     let mut config = store.config.lock().unwrap();
     if let Some(app) = config.apps.iter_mut().find(|a| a.id == app_id) {
         if let Some(subspace) = app.subspaces.iter_mut().find(|s| s.id == subspace_id) {
-            subspace.start_url = Some(url);
+            subspace.last_url = Some(url);
         }
     }
     drop(config);
@@ -1834,7 +1842,17 @@ fn show_subspace_tabs(
         }
     }
 
-    open_tab_internal(app_handle, store, registry, sidebar_width, app_id, subspace_id, None)?;
+    // No tab yet: resume the page the subspace was last closed on, if any.
+    let resume_url = {
+        let config = store.config.lock().unwrap();
+        config
+            .apps
+            .iter()
+            .find(|a| a.id == app_id)
+            .and_then(|a| a.subspaces.iter().find(|s| s.id == subspace_id))
+            .and_then(|s| s.last_url.clone())
+    };
+    open_tab_internal(app_handle, store, registry, sidebar_width, app_id, subspace_id, resume_url)?;
     Ok(())
 }
 

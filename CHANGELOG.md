@@ -8,6 +8,7 @@
 
 ### Fixed
 - On Linux (KDE Plasma) an app opened while the Silos dashboard was open showed up in the taskbar grouped under Silos instead of as its own entry with its own icon. The window briefly appeared as Silos before taking its own identity, and Plasma kept it in the Silos group; it now has its own identity from the start. An app opened right after being created also waits for Plasma to pick up its new launcher, for the same reason.
+- Closing an app (or a subspace going to sleep) overwrote the subspace's home page with the page it was on, so after a site's redirects the redirect page became the new home: Home button, new tabs and the subspace settings all pointed there. The last page is now remembered separately: reopening still lands where you left off, and the home page stays the one you set. Changing a subspace's home page (or the app's URL) makes the next opening start from it. Home pages already overwritten need to be set again in the subspace settings.
 
 ## [0.5.0] - 2026-11-29
 

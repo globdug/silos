@@ -39,8 +39,15 @@ pub struct Subspace {
     #[serde(default = "default_icon_background")]
     pub icon_background_color: Option<String>,
     /// Overrides the app's URL as this subspace's starting page, if set.
+    /// The subspace's home: Home button, new tabs, its settings.
     #[serde(default)]
     pub start_url: Option<String>,
+    /// Page the subspace's active tab was on when its webviews were last
+    /// closed (app closed, or subspace hibernated), so its first tab reopens
+    /// there. Kept apart from `start_url` so that resuming never rewrites
+    /// the home page (a site's redirect would otherwise become the new home).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_url: Option<String>,
 }
 
 /// Single source of truth for the default icon swatch color, matching the
