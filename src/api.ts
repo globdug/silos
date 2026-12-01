@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { AppInfo, DownloadItem, IconSourceInfo, MacIconResult, SessionGroupInfo, SiteInfo, Subspace, TabInfo, UpdateInfo, WebApp } from "./types";
+import type { AppInfo, DownloadItem, IconSourceInfo, MacIconResult, SessionGroupInfo, SiteInfo, Subspace, TabInfo, TrayClickAction, UpdateInfo, WebApp } from "./types";
 
 export const api = {
   listApps: () => invoke<WebApp[]>("list_apps"),
@@ -162,6 +162,9 @@ export const api = {
 
   setAppRunInBackground: (appId: string, enabled: boolean) =>
     invoke<void>("set_app_run_in_background", { appId, enabled }),
+
+  setAppTrayClickAction: (appId: string, action: TrayClickAction) =>
+    invoke<void>("set_app_tray_click_action", { appId, action }),
 
   setAppEagerLoadSubspaces: (appId: string, enabled: boolean) =>
     invoke<void>("set_app_eager_load_subspaces", { appId, enabled }),

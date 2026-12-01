@@ -66,4 +66,9 @@ notify-rust = "4"
 # Same version tauri/tao use; needed for the per-window Wayland app_id
 # (platform/linux/window_identity.rs).
 gtk = "0.18"
+# Tray icons over StatusNotifierItem, so a left click can open the app
+# (libappindicator, behind Tauri's tray, only ever opens the menu), see
+# platform/linux/tray_sni.rs. tokio is the same runtime Tauri already uses.
+ksni = "0.3"
+tokio = { version = "1", features = ["sync"] }
 

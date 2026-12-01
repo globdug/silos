@@ -5,6 +5,7 @@ mod models;
 mod platform;
 mod shortcuts;
 mod store;
+mod tray;
 mod updater;
 
 use layout::{ActiveSubspaces, BackgroundApps, LockedApps, SidebarWidths, TabRegistry};
@@ -171,6 +172,7 @@ pub fn run() {
             app.manage(TabRegistry::new());
             app.manage(BackgroundApps::new());
             app.manage(LockedApps::new());
+            app.manage(tray::TrayService::new(app.handle()));
             app.manage(downloads::DownloadRegistry::new());
 
             let args: Vec<String> = std::env::args().collect();
@@ -217,10 +219,10 @@ pub fn run() {
                         });
                     }
                     ["tray-show", app_id] => {
-                        let _ = commands::show_background_app(app_handle.clone(), app_id.to_string());
+                        tray::dispatch(app_handle, app_id, tray::TrayAction::Show);
                     }
                     ["tray-close", app_id] => {
-                        commands::close_background_app(app_handle, app_id);
+                        tray::dispatch(app_handle, app_id, tray::TrayAction::Close);
                     }
                     _ => {}
                 }
@@ -277,6 +279,7 @@ pub fn run() {
             commands::set_app_icon_background,
             commands::set_subspace_icon_background,
             commands::set_app_run_in_background,
+            commands::set_app_tray_click_action,
             commands::set_app_eager_load_subspaces,
             commands::set_app_ignore_certificate_errors,
             commands::set_app_hibernate_delay_secs,

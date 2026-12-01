@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+- Per-app setting for what a click on the app's tray icon does: open the app right away (default) or show the Show/Close menu (Settings → Info, visible when "Run in background" is on). Right-click always shows the menu.
+- On Linux a left click on a tray icon now opens the app. Tray icons are now registered directly over StatusNotifierItem (KDE Plasma, GNOME with the AppIndicator extension, XFCE, Cinnamon, MATE, LXQt...); before, any click only opened the menu. Where no StatusNotifierItem host is running, the previous tray (libappindicator) is used. `SILOS_TRAY_BACKEND=appindicator` forces the previous tray.
+
 ## [0.5.0] - 2026-11-29
 
 ### Added

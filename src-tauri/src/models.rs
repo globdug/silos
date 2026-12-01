@@ -63,6 +63,18 @@ fn default_hibernate_delay_secs() -> u64 {
     300
 }
 
+/// Left-click behavior of a backgrounded app's tray icon. The right click
+/// always shows the menu.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum TrayClickAction {
+    /// Restore the app window immediately.
+    #[default]
+    Open,
+    /// Show the Show/Close menu, same as a right click.
+    Menu,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct WebApp {
     pub id: String,
@@ -86,6 +98,10 @@ pub struct WebApp {
     /// it (kept alive in the system tray) rather than actually quitting.
     #[serde(default)]
     pub run_in_background: bool,
+    /// What a left click on this app's tray icon (while it's backgrounded)
+    /// does: restore the window straight away, or show the Show/Close menu.
+    #[serde(default)]
+    pub tray_click_action: TrayClickAction,
     /// When true (the default), every subspace gets its webview created
     /// (hidden, except the one actually active) as soon as the app window
     /// opens, not just the active one — so a subspace you didn't click into
@@ -149,6 +165,7 @@ pub struct WebAppView {
     pub icon_background_color: Option<String>,
     pub data_slug: String,
     pub run_in_background: bool,
+    pub tray_click_action: TrayClickAction,
     pub eager_load_subspaces: bool,
     pub hibernate_delay_secs: u64,
     pub has_pin: bool,
@@ -171,6 +188,7 @@ impl From<&WebApp> for WebAppView {
             icon_background_color: app.icon_background_color.clone(),
             data_slug: app.data_slug.clone(),
             run_in_background: app.run_in_background,
+            tray_click_action: app.tray_click_action,
             eager_load_subspaces: app.eager_load_subspaces,
             hibernate_delay_secs: app.hibernate_delay_secs,
             has_pin: app.pin_hash.is_some(),

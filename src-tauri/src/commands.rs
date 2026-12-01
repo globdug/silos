@@ -6,7 +6,7 @@ use crate::layout::{
     BackgroundApps, LockedApps, SidebarWidths, SubspaceTabs, TabInfo, TabRegistry,
     GLOBAL_SETTINGS_LABEL, SIDEBAR_WIDTH_COLLAPSED, SIDEBAR_WIDTH_EXPANDED, TOOLBAR_HEIGHT,
 };
-use crate::models::{default_icon_background, IconStyle, Subspace, WebApp, WebAppView};
+use crate::models::{default_icon_background, IconStyle, Subspace, TrayClickAction, WebApp, WebAppView};
 use crate::store::Store;
 use tauri::menu::{MenuBuilder, MenuItem};
 use tauri::webview::WebviewBuilder;
@@ -257,7 +257,7 @@ pub(crate) fn default_icon_image() -> Option<tauri::image::Image<'static>> {
 /// reliably inherited from the exe resource for windows built without one.
 /// `background` is the app's `icon_background_color`, baked into the pixels
 /// so a transparent source icon doesn't render blank in taskbar/tray.
-fn resolve_window_icon(
+pub(crate) fn resolve_window_icon(
     icon_path: Option<&str>,
     rounded: bool,
     background: Option<&str>,
@@ -408,6 +408,7 @@ pub fn create_app(
         icon_background_color,
         data_slug,
         run_in_background: false,
+        tray_click_action: Default::default(),
         eager_load_subspaces: true,
         hibernate_delay_secs: 300,
         pin_hash: None,
@@ -453,7 +454,7 @@ pub fn delete_app(app_handle: AppHandle, store: State<Store>, app_id: String) {
 
     let background = app_handle.state::<BackgroundApps>();
     background.0.lock().unwrap().remove(&app_id);
-    remove_app_tray(&app_handle, &app_id);
+    crate::tray::hide(&app_handle, &app_id);
 
     if let Some(app) = removed {
         crate::shortcuts::remove_shortcut(&app.id, &app.name);
@@ -635,11 +636,7 @@ pub fn set_app_icon_style(
 
     let (icon_path, background, app_name, data_slug) = icon_data.unwrap_or_default();
     apply_window_icon(&app_handle, &app_id, icon_path.as_deref(), rounded, background.as_deref(), padding_percent);
-    if let Some(tray) = app_handle.tray_by_id(&crate::layout::tray_id_for_app(&app_id)) {
-        if let Some(icon) = resolve_window_icon(icon_path.as_deref(), rounded, background.as_deref(), padding_percent) {
-            let _ = tray.set_icon(Some(icon));
-        }
-    }
+    crate::tray::refresh(&app_handle, &app_id);
     crate::shortcuts::create_shortcut(
         &app_id,
         &data_slug,
@@ -693,11 +690,7 @@ pub fn set_app_icon_background(app_handle: AppHandle, store: State<Store>, app_i
 
     if let Some((icon_path, rounded, padding_percent, background, app_name, data_slug)) = icon_data {
         apply_window_icon(&app_handle, &app_id, icon_path.as_deref(), rounded, background.as_deref(), padding_percent);
-        if let Some(tray) = app_handle.tray_by_id(&crate::layout::tray_id_for_app(&app_id)) {
-            if let Some(icon) = resolve_window_icon(icon_path.as_deref(), rounded, background.as_deref(), padding_percent) {
-                let _ = tray.set_icon(Some(icon));
-            }
-        }
+        crate::tray::refresh(&app_handle, &app_id);
         crate::shortcuts::create_shortcut(
             &app_id,
             &data_slug,
@@ -740,6 +733,7 @@ pub fn rename_app(app_handle: AppHandle, store: State<Store>, app_id: String, na
             rounded,
         );
     }
+    crate::tray::refresh(&app_handle, &app_id);
     notify_sidebar(&app_handle, &app_id);
 }
 
@@ -912,7 +906,7 @@ pub fn unlock_app_window(
 
     let background = app_handle.state::<BackgroundApps>();
     background.0.lock().unwrap().remove(&app_id);
-    remove_app_tray(&app_handle, &app_id);
+    crate::tray::hide(&app_handle, &app_id);
 
     Ok(())
 }
@@ -927,7 +921,7 @@ pub fn cancel_app_unlock(app_handle: AppHandle, app_id: String) -> Result<(), St
     window.hide().map_err(|e| e.to_string())?;
     let background = app_handle.state::<BackgroundApps>();
     background.0.lock().unwrap().insert(app_id.clone());
-    spawn_background_tray(&app_handle, &app_id);
+    crate::tray::show(&app_handle, &app_id);
     Ok(())
 }
 
@@ -1131,7 +1125,7 @@ pub async fn open_app(
         window.set_focus().map_err(|e| e.to_string())?;
         let background = app_handle.state::<BackgroundApps>();
         background.0.lock().unwrap().remove(&app_id);
-        remove_app_tray(&app_handle, &app_id);
+        crate::tray::hide(&app_handle, &app_id);
         return Ok(());
     }
 
@@ -1289,7 +1283,7 @@ fn app_runs_in_background(app_handle: &AppHandle, app_id: &str) -> bool {
 fn background_app(app_handle: &AppHandle, app_id: &str) {
     let background = app_handle.state::<BackgroundApps>();
     background.0.lock().unwrap().insert(app_id.to_string());
-    spawn_background_tray(app_handle, app_id);
+    crate::tray::show(app_handle, app_id);
     schedule_pin_lock(app_handle, app_id);
 }
 
@@ -1331,97 +1325,6 @@ fn lock_app(app_handle: &AppHandle, app_id: &str) {
     locked.0.lock().unwrap().insert(app_id.to_string());
 }
 
-/// Creates the tray icon for a single backgrounded app: its own icon,
-/// tooltip with its name, left-click to restore it, right-click for a
-/// Show/Close menu. No-op if that app already has one.
-fn spawn_background_tray(app_handle: &AppHandle, app_id: &str) {
-    let tray_id = crate::layout::tray_id_for_app(app_id);
-    if let Some(_tray) = app_handle.tray_by_id(&tray_id) {
-        // On Linux the icon is kept (hidden) rather than removed, see
-        // `remove_app_tray`; bring it back, with the current name in case the
-        // app was renamed meanwhile (the icon itself is kept up to date by the
-        // icon-changing commands).
-        #[cfg(target_os = "linux")]
-        {
-            let name = {
-                let store = app_handle.state::<Store>();
-                let config = store.config.lock().unwrap();
-                config.apps.iter().find(|a| a.id == app_id).map(|a| a.name.clone())
-            };
-            if let Some(name) = name {
-                let _ = _tray.set_tooltip(Some(&name));
-            }
-            let _ = _tray.set_visible(true);
-        }
-        return;
-    }
-
-    let (app_name, icon_path, icon_rounded, icon_padding, icon_background) = {
-        let store = app_handle.state::<Store>();
-        let config = store.config.lock().unwrap();
-        match config.apps.iter().find(|a| a.id == app_id) {
-            Some(a) => (
-                a.name.clone(),
-                a.icon.clone(),
-                a.icon_style.rounded,
-                a.icon_style.padding_percent,
-                a.icon_background_color.clone(),
-            ),
-            None => return,
-        }
-    };
-
-    let Ok(menu) = MenuBuilder::new(app_handle)
-        .text(format!("tray-show|{app_id}"), "Mostra")
-        .text(format!("tray-close|{app_id}"), "Chiudi")
-        .build()
-    else {
-        return;
-    };
-
-    let mut builder = tauri::tray::TrayIconBuilder::with_id(tray_id)
-        .tooltip(&app_name)
-        .menu(&menu)
-        .show_menu_on_left_click(false);
-
-    if let Some(icon) = resolve_window_icon(icon_path.as_deref(), icon_rounded, icon_background.as_deref(), icon_padding) {
-        builder = builder.icon(icon);
-    }
-
-    let click_handle = app_handle.clone();
-    let click_app_id = app_id.to_string();
-    builder = builder.on_tray_icon_event(move |_tray, event| {
-        if let tauri::tray::TrayIconEvent::Click {
-            button: tauri::tray::MouseButton::Left,
-            button_state: tauri::tray::MouseButtonState::Up,
-            ..
-        } = event
-        {
-            let _ = show_background_app(click_handle.clone(), click_app_id.clone());
-        }
-    });
-
-    let _ = builder.build(app_handle);
-}
-
-/// Takes an app's tray icon away once the app is no longer in the tray.
-///
-/// On Linux it's only hidden, not removed: tray-icon's Linux backend never
-/// unregisters a removed icon's D-Bus object (its Drop just sets the
-/// indicator Passive), so a later icon with the same id in this process
-/// fails to register ("An object is already exported…") and the next
-/// backgrounding hides the window with no tray icon to bring it back.
-/// `spawn_background_tray` shows the kept icon again instead.
-fn remove_app_tray(app_handle: &AppHandle, app_id: &str) {
-    let tray_id = crate::layout::tray_id_for_app(app_id);
-    #[cfg(target_os = "linux")]
-    if let Some(tray) = app_handle.tray_by_id(&tray_id) {
-        let _ = tray.set_visible(false);
-    }
-    #[cfg(not(target_os = "linux"))]
-    let _ = app_handle.remove_tray_by_id(&tray_id);
-}
-
 /// Brings a backgrounded app's window back (tray icon click or "Mostra").
 /// If it re-locked itself while backgrounded, this shows the window with a
 /// PIN overlay over its content instead of restoring it outright; the
@@ -1442,7 +1345,7 @@ pub fn show_background_app(app_handle: AppHandle, app_id: String) -> Result<(), 
 
     let background = app_handle.state::<BackgroundApps>();
     background.0.lock().unwrap().remove(&app_id);
-    remove_app_tray(&app_handle, &app_id);
+    crate::tray::hide(&app_handle, &app_id);
     Ok(())
 }
 
@@ -1457,7 +1360,7 @@ pub fn close_background_app(app_handle: &AppHandle, app_id: &str) {
     background.0.lock().unwrap().remove(app_id);
     let locked = app_handle.state::<LockedApps>();
     locked.0.lock().unwrap().remove(app_id);
-    remove_app_tray(app_handle, app_id);
+    crate::tray::hide(app_handle, app_id);
 }
 
 /// Same as `close_background_app`, exposed to the frontend so a visible
@@ -1477,6 +1380,18 @@ pub fn set_app_run_in_background(app_handle: AppHandle, store: State<Store>, app
     drop(config);
     store.save();
     notify_sidebar(&app_handle, &app_id);
+}
+
+/// Applies right away, also to the app's tray icon if it's in the tray now.
+#[tauri::command]
+pub fn set_app_tray_click_action(app_handle: AppHandle, store: State<Store>, app_id: String, action: TrayClickAction) {
+    let mut config = store.config.lock().unwrap();
+    if let Some(app) = config.apps.iter_mut().find(|a| a.id == app_id) {
+        app.tray_click_action = action;
+    }
+    drop(config);
+    store.save();
+    crate::tray::refresh(&app_handle, &app_id);
 }
 
 #[tauri::command]
@@ -3174,11 +3089,7 @@ pub fn set_app_icon(app_handle: AppHandle, store: State<Store>, app_id: String, 
         icon_rounded,
     );
     apply_window_icon(&app_handle, &app_id, Some(&icon_path), icon_rounded, icon_background.as_deref(), icon_padding);
-    if let Some(tray) = app_handle.tray_by_id(&crate::layout::tray_id_for_app(&app_id)) {
-        if let Some(icon) = resolve_window_icon(Some(&icon_path), icon_rounded, icon_background.as_deref(), icon_padding) {
-            let _ = tray.set_icon(Some(icon));
-        }
-    }
+    crate::tray::refresh(&app_handle, &app_id);
     notify_sidebar(&app_handle, &app_id);
     Ok(())
 }

@@ -44,6 +44,8 @@ export interface TabInfo {
   title: string;
 }
 
+export type TrayClickAction = "open" | "menu";
+
 export interface WebApp {
   id: string;
   name: string;
@@ -53,6 +55,7 @@ export interface WebApp {
   icon_background_color: string | null;
   data_slug: string;
   run_in_background: boolean;
+  tray_click_action: TrayClickAction;
   eager_load_subspaces: boolean;
   hibernate_delay_secs: number;
   has_pin: boolean;

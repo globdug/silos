@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { AppInfo, WebApp } from "../types";
+import type { AppInfo, TrayClickAction, WebApp } from "../types";
 import { api } from "../api";
 import { IconPicker } from "./IconPicker";
 import { DEFAULT_ICON_BG } from "../colors";
@@ -98,6 +98,7 @@ function InfoSection({ app, onChanged, onToast }: { app: WebApp; onChanged: () =
       name: a.name,
       url: a.url,
       runInBackground: a.run_in_background,
+      trayClickAction: a.tray_click_action,
       downloadMode: a.download_mode,
       eagerLoadSubspaces: a.eager_load_subspaces,
       hibernateMinutes: String(a.hibernate_delay_secs / 60),
@@ -114,6 +115,7 @@ function InfoSection({ app, onChanged, onToast }: { app: WebApp; onChanged: () =
     draft.name !== app.name ||
     draft.url !== app.url ||
     draft.runInBackground !== app.run_in_background ||
+    draft.trayClickAction !== app.tray_click_action ||
     draft.downloadMode !== app.download_mode ||
     draft.eagerLoadSubspaces !== app.eager_load_subspaces ||
     draft.hibernateMinutes !== String(app.hibernate_delay_secs / 60);
@@ -132,6 +134,9 @@ function InfoSection({ app, onChanged, onToast }: { app: WebApp; onChanged: () =
       }
       if (draft.runInBackground !== app.run_in_background) {
         await api.setAppRunInBackground(app.id, draft.runInBackground);
+      }
+      if (draft.trayClickAction !== app.tray_click_action) {
+        await api.setAppTrayClickAction(app.id, draft.trayClickAction);
       }
       if (draft.downloadMode !== app.download_mode) {
         await api.setAppDownloadMode(app.id, draft.downloadMode);
@@ -188,6 +193,20 @@ function InfoSection({ app, onChanged, onToast }: { app: WebApp; onChanged: () =
         </label>
         <small>{t("appSettings.info.runInBackgroundHint")}</small>
       </div>
+
+      {draft.runInBackground && (
+        <label className="settings-field">
+          <span>{t("appSettings.info.trayClickLabel")}</span>
+          <select
+            value={draft.trayClickAction}
+            onChange={(e) => setDraft((d) => ({ ...d, trayClickAction: e.target.value as TrayClickAction }))}
+          >
+            <option value="open">{t("appSettings.info.trayClickOpen")}</option>
+            <option value="menu">{t("appSettings.info.trayClickMenu")}</option>
+          </select>
+          <small>{t("appSettings.info.trayClickHint")}</small>
+        </label>
+      )}
 
       <label className="settings-field">
         <span>{t("appSettings.info.downloadModeLabel")}</span>
