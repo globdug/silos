@@ -219,15 +219,15 @@ pub(crate) fn pad_and_resize(img: &image::DynamicImage, size: u32, padding_perce
     canvas
 }
 
-/// Decodes any image format the `image` crate supports into the RGBA buffer
-/// Tauri's window icon API wants. SVG isn't supported (no rasterizer here).
+/// Decodes an icon (see `decode_any_image`) into the RGBA buffer Tauri's
+/// window icon API wants.
 fn decode_icon_bytes(
     bytes: &[u8],
     rounded: bool,
     background: Option<&str>,
     padding_percent: u8,
 ) -> Option<tauri::image::Image<'static>> {
-    let img = image::load_from_memory(bytes).ok()?;
+    let img = decode_any_image(bytes)?;
     let mut rgba = pad_and_resize(&img, ICON_RENDER_SIZE, padding_percent);
     if let Some(hex) = background {
         rgba = composite_on_background(rgba, hex);
@@ -2779,7 +2779,8 @@ pub fn pick_local_icon(app_handle: AppHandle, source_path: String) -> Result<Str
 /// already reports it that way, no scaling needed on the frontend side).
 #[tauri::command]
 pub fn crop_icon(app_handle: AppHandle, source_path: String, x: u32, y: u32, width: u32, height: u32) -> Result<String, String> {
-    let mut img = image::open(&source_path).map_err(|e| e.to_string())?;
+    let bytes = std::fs::read(&source_path).map_err(|e| e.to_string())?;
+    let mut img = decode_any_image(&bytes).ok_or("immagine non valida o illeggibile")?;
     let (img_w, img_h) = (img.width(), img.height());
     let x = x.min(img_w.saturating_sub(1));
     let y = y.min(img_h.saturating_sub(1));
@@ -3032,8 +3033,9 @@ fn rasterize_svg(bytes: &[u8]) -> Option<image::DynamicImage> {
 
 /// Decodes any image format the `image` crate supports, falling back to SVG
 /// rasterization when it doesn't (SVG is the one common icon format `image`
-/// can't touch at all).
-fn decode_any_image(bytes: &[u8]) -> Option<image::DynamicImage> {
+/// can't touch at all). Goes by the content, never the file name: cached
+/// favicons take their extension from the URL, so a `.ico` is often a PNG.
+pub(crate) fn decode_any_image(bytes: &[u8]) -> Option<image::DynamicImage> {
     image::load_from_memory(bytes)
         .ok()
         .or_else(|| looks_like_svg(bytes).then(|| rasterize_svg(bytes)).flatten())
@@ -3238,6 +3240,17 @@ pub fn read_icon_data_url(path: String) -> Result<String, String> {
 #[cfg(test)]
 mod site_search_tests {
     use super::*;
+
+    #[test]
+    fn icon_format_comes_from_content_not_extension() {
+        let path = std::env::temp_dir().join(format!("silos-test-{}.ico", uuid::Uuid::new_v4()));
+        image::RgbaImage::from_pixel(32, 32, image::Rgba([0, 136, 204, 255]))
+            .save_with_format(&path, image::ImageFormat::Png)
+            .unwrap();
+        let rendered = crate::shortcuts::render_icon(path.to_str().unwrap(), None, 0, false);
+        std::fs::remove_file(&path).unwrap();
+        assert!(rendered.is_some());
+    }
 
     #[test]
     fn title_and_favicon_extraction() {

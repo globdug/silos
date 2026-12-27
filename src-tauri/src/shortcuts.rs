@@ -94,7 +94,7 @@ pub fn remove_all_shortcut_icons(app_id: &str) {
 /// (`.ico`/`.icns`/`.png`) happens in each `platform::<os>::shortcuts`
 /// module — this only produces the raw pixels.
 pub(crate) fn render_icon(source: &str, background: Option<&str>, padding_percent: u8, rounded: bool) -> Option<image::RgbaImage> {
-    let img = image::open(Path::new(source)).ok()?;
+    let img = crate::commands::decode_any_image(&std::fs::read(source).ok()?)?;
     let mut resized = crate::commands::pad_and_resize(&img, 256, padding_percent);
     if let Some(hex) = background {
         resized = crate::commands::composite_on_background(resized, hex);

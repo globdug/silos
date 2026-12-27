@@ -4,7 +4,7 @@
 //! `crate::shortcuts` facade, which this module is called from.
 
 use mslnk::ShellLink;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// Per-user Start Menu folder for Silos's webapp shortcuts. No admin
 /// rights and no registry entries needed (unlike an NSIS-installed app).
@@ -44,11 +44,8 @@ fn build_icon(source: &str, app_id: &str, background: Option<&str>, padding_perc
     // re-rasterizing here would collapse it to a single size, so an .ico
     // asked to be rounded still goes through the same pipeline as everything
     // else instead of taking this shortcut (pun intended).
-    let is_ico = Path::new(source)
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|e| e.eq_ignore_ascii_case("ico"))
-        .unwrap_or(false);
+    // Judged by content: a favicon cached as `.ico` may well be a PNG.
+    let is_ico = matches!(image::guess_format(&source_bytes), Ok(image::ImageFormat::Ico));
     if is_ico && !rounded {
         std::fs::copy(source, &dest).ok()?;
         return Some(dest);

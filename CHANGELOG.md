@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- Some apps (Telegram, for one) showed a generic icon in the taskbar (the Wayland logo on KDE) while their tray icon was right. Happened when the site's favicon was a PNG saved with an `.ico` name: the launcher icon couldn't be generated from it. The image format is now read from the file's content, which also fixes cropping such an icon and SVG favicons. Existing apps get their icon back the next time they're opened.
+
 ## [0.6.0] - 2026-12-01
 
 ### Added
