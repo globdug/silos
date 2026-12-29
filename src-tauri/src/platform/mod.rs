@@ -46,5 +46,5 @@ pub mod webview {
     #[cfg(target_os = "macos")]
     pub use super::macos::webview_ext::{allow_self_signed_certificates, mac_data_store_id, setup_password_autosave, setup_web_notifications, setup_zoom_indicator};
     #[cfg(target_os = "linux")]
-    pub use super::linux::webview_ext::{allow_self_signed_certificates, setup_password_autosave, setup_web_notifications, setup_zoom_indicator};
+    pub use super::linux::webview_ext::{allow_self_signed_certificates, setup_password_autosave, setup_web_notifications, setup_zoom_indicator, user_agent_override};
 }

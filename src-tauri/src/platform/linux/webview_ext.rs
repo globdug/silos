@@ -33,3 +33,36 @@ pub fn setup_zoom_indicator(_webview: &tauri::webview::Webview) {}
 // `webkit_web_context_allow_tls_certificate_for_host`) — reachable through
 // `with_webview`'s raw `webkit2gtk` handle, not wired up yet.
 pub fn allow_self_signed_certificates(_webview: &tauri::webview::Webview) {}
+
+/// What WebKit's own site quirk sends to `outlook.office.com`: WebKitGTK's
+/// user agent with macOS as the platform.
+const MAC_SAFARI_USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 Safari/605.1.15";
+
+/// Microsoft's unified domain (`outlook.cloud.microsoft` and friends) is
+/// missing from that quirk list, so Outlook there takes WebKitGTK for an
+/// unsupported browser and fails to boot (`OwaBasicUnsupportedException`).
+///
+/// Takes both the subspace's home page and the page being opened: a tab can
+/// resume on a sign-in page of another domain and only then reach Outlook,
+/// and the user agent is fixed for the webview's whole life.
+pub fn user_agent_override(urls: &[&str]) -> Option<&'static str> {
+    urls.iter()
+        .filter_map(|url| url::Url::parse(url).ok())
+        .any(|url| url.host_str().is_some_and(|host| host.ends_with(".cloud.microsoft")))
+        .then_some(MAC_SAFARI_USER_AGENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overrides_user_agent_only_for_microsoft_cloud_apps() {
+        let outlook = "https://outlook.cloud.microsoft/mail";
+        let sign_in = "https://login.microsoftonline.com/common";
+        assert_eq!(user_agent_override(&[outlook, outlook]), Some(MAC_SAFARI_USER_AGENT));
+        assert_eq!(user_agent_override(&[outlook, sign_in]), Some(MAC_SAFARI_USER_AGENT));
+        assert_eq!(user_agent_override(&["https://mail.google.com", sign_in]), None);
+        assert_eq!(user_agent_override(&["https://notcloud.microsoft.example.com"]), None);
+    }
+}

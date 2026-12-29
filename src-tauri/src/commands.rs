@@ -1989,7 +1989,8 @@ fn open_tab_internal(
         .get_window(&app_window_label(app_id))
         .ok_or("app window not open")?;
 
-    let (url, data_slug, session_group, ignore_certificate_errors) = {
+    #[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
+    let (url, home_url, data_slug, session_group, ignore_certificate_errors) = {
         let config = store.config.lock().unwrap();
         let app = config.apps.iter().find(|a| a.id == app_id).ok_or("app not found")?;
         let subspace = app
@@ -1997,9 +1998,10 @@ fn open_tab_internal(
             .iter()
             .find(|s| s.id == subspace_id)
             .ok_or("subspace not found")?;
-        let default_url = subspace.start_url.clone().unwrap_or_else(|| app.url.clone());
+        let home_url = subspace.start_url.clone().unwrap_or_else(|| app.url.clone());
         (
-            url_override.unwrap_or(default_url),
+            url_override.unwrap_or_else(|| home_url.clone()),
+            home_url,
             app.data_slug.clone(),
             subspace.session_group.clone(),
             app.ignore_certificate_errors,
@@ -2067,7 +2069,7 @@ fn open_tab_internal(
     // `.data_store_identifier([u8; 16])`, so that's added on top there — see
     // `platform::webview::mac_data_store_id` for the caveats (macOS < 14
     // silently falls back to the shared default store, i.e. NOT isolated).
-    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+    #[cfg_attr(windows, allow(unused_mut))]
     let mut webview_builder = WebviewBuilder::new(&label, webview_url)
         .data_directory(data_dir)
         .zoom_hotkeys_enabled(true)
@@ -2076,6 +2078,10 @@ fn open_tab_internal(
     #[cfg(target_os = "macos")]
     {
         webview_builder = webview_builder.data_store_identifier(crate::platform::webview::mac_data_store_id(&data_slug, &session_group));
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(user_agent) = crate::platform::webview::user_agent_override(&[&home_url, &url]) {
+        webview_builder = webview_builder.user_agent(user_agent);
     }
     let tab_webview = crate::layout::add_child_webview(&window,
             webview_builder
