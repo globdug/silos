@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-29
+
 ### Fixed
 - On Linux, Outlook at `outlook.cloud.microsoft` didn't open and showed an error page (`BootResult: fail`, `OwaBasicUnsupportedException`): it took Silos's web engine for an unsupported browser. Apps on `*.cloud.microsoft` now identify themselves as Safari on a Mac, so some of their keyboard shortcuts may expect Meta instead of Ctrl.
 - Some apps (Telegram, for one) showed a generic icon in the taskbar (the Wayland logo on KDE) while their tray icon was right. Happened when the site's favicon was a PNG saved with an `.ico` name: the launcher icon couldn't be generated from it. The image format is now read from the file's content, which also fixes cropping such an icon and SVG favicons. Existing apps get their icon back the next time they're opened.
