@@ -3846,6 +3846,7 @@ dependencies = [
  "url",
  "usvg",
  "uuid",
+ "webkit2gtk",
  "webview2-com",
  "windows",
 ]

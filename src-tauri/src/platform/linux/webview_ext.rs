@@ -1,3 +1,5 @@
+use webkit2gtk::{CookieAcceptPolicy, CookieManagerExt, WebContextExt, WebViewExt};
+
 // TODO(linux): `platform::linux::notifications::show_toast` already renders
 // a real native notification (via D-Bus) and reports clicks back — what's
 // still missing here is the *interception* half Windows has: taking over
@@ -33,6 +35,36 @@ pub fn setup_zoom_indicator(_webview: &tauri::webview::Webview) {}
 // `webkit_web_context_allow_tls_certificate_for_host`) — reachable through
 // `with_webview`'s raw `webkit2gtk` handle, not wired up yet.
 pub fn allow_self_signed_certificates(_webview: &tauri::webview::Webview) {}
+
+/// WebKitGTK refuses third-party cookies by default, while WebView2 on
+/// Windows takes them, and sites spread over several domains (Teams) keep
+/// failing without them. Each session has its own cookie jar, so they don't
+/// reach other apps or unshared subspaces.
+pub fn allow_third_party_cookies(webview: &tauri::webview::Webview) {
+    let _ = webview.with_webview(|platform| {
+        if let Some(cookies) = platform.inner().context().and_then(|context| context.cookie_manager()) {
+            cookies.set_accept_policy(CookieAcceptPolicy::Always);
+        }
+    });
+}
+
+/// Reports every change of the page's own address, `history.pushState`
+/// included. Tauri's `on_navigation` can't be used for that here: wry hooks it
+/// to WebKitGTK's `decide-policy`, which fires for iframes too (the SharePoint
+/// file picker inside Teams ended up saved as the app's last page).
+pub fn watch_page_url(webview: &tauri::webview::Webview, on_change: impl Fn(String) + Send + 'static) {
+    let _ = webview.with_webview(move |platform| {
+        platform.inner().connect_uri_notify(move |view| {
+            if let Some(uri) = view.uri() {
+                on_change(uri.into());
+            }
+        });
+    });
+}
+
+/// Lets Teams start on a WebKitGTK built without WebRTC. Does nothing on
+/// other sites, or once the engine has the real thing.
+pub const TEAMS_WEBRTC_STAND_IN_SCRIPT: &str = include_str!("teams_webrtc_stand_in.js");
 
 /// What WebKit's own site quirk sends to `outlook.office.com`: WebKitGTK's
 /// user agent with macOS as the platform.

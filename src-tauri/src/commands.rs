@@ -2080,6 +2080,10 @@ fn open_tab_internal(
         webview_builder = webview_builder.data_store_identifier(crate::platform::webview::mac_data_store_id(&data_slug, &session_group));
     }
     #[cfg(target_os = "linux")]
+    {
+        webview_builder = webview_builder.initialization_script(crate::platform::webview::TEAMS_WEBRTC_STAND_IN_SCRIPT);
+    }
+    #[cfg(target_os = "linux")]
     if let Some(user_agent) = crate::platform::webview::user_agent_override(&[&home_url, &url]) {
         webview_builder = webview_builder.user_agent(user_agent);
     }
@@ -2121,9 +2125,13 @@ fn open_tab_internal(
                         }
                         return false;
                     }
-                    update_tab_field(&handle_nav, &app_id_nav, &subspace_id_nav, &tab_id_nav, |t| {
-                        t.url = nav_url.to_string();
-                    });
+                    // On Linux this also fires for iframes: the address is
+                    // tracked by `watch_page_url` below instead.
+                    if !cfg!(target_os = "linux") {
+                        update_tab_field(&handle_nav, &app_id_nav, &subspace_id_nav, &tab_id_nav, |t| {
+                            t.url = nav_url.to_string();
+                        });
+                    }
                     true
                 })
                 .on_document_title_changed(move |_webview, title| {
@@ -2176,6 +2184,15 @@ fn open_tab_internal(
     crate::platform::webview::setup_web_notifications(app_handle, &data_slug, app_id, &tab_webview);
     crate::platform::webview::setup_password_autosave(&tab_webview);
     crate::platform::webview::setup_zoom_indicator(&tab_webview);
+    #[cfg(target_os = "linux")]
+    {
+        crate::platform::webview::allow_third_party_cookies(&tab_webview);
+        let handle = app_handle.clone();
+        let (app_id, subspace_id, tab_id) = (app_id.to_string(), subspace_id.to_string(), tab_id.clone());
+        crate::platform::webview::watch_page_url(&tab_webview, move |url| {
+            update_tab_field(&handle, &app_id, &subspace_id, &tab_id, |t| t.url = url);
+        });
+    }
     #[cfg(windows)]
     crate::platform::webview::remove_wry_ipc_bridge(&tab_webview);
     if ignore_certificate_errors {
