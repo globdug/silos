@@ -46,5 +46,7 @@ pub mod webview {
     #[cfg(target_os = "macos")]
     pub use super::macos::webview_ext::{allow_self_signed_certificates, mac_data_store_id, setup_password_autosave, setup_web_notifications, setup_zoom_indicator};
     #[cfg(target_os = "linux")]
+    pub use super::linux::file_drop::{setup as setup_file_drop, SCRIPT as FILE_DROP_SCRIPT};
+    #[cfg(target_os = "linux")]
     pub use super::linux::webview_ext::{allow_self_signed_certificates, allow_third_party_cookies, setup_password_autosave, setup_web_notifications, setup_zoom_indicator, user_agent_override, watch_page_url, TEAMS_WEBRTC_STAND_IN_SCRIPT};
 }

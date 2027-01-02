@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Fixed
+- On Linux, dragging files from the desktop onto an app showed the drop area but attached nothing: the web engine hands pages an empty drop. Silos now passes the files along. Folders still can't be dropped.
 - On Linux, Microsoft Teams stopped on an error about calls once loaded ("can't make or receive calls"), because many distributions build the web engine without WebRTC. It now opens and can be used; calls, microphone, camera and audio devices still don't work there.
 - On Linux, third-party cookies are now accepted, as they already are on Windows. Sites spread over several domains, like Microsoft Teams, need them.
 - On Linux, reopening an app could land on a fragment of the page (in Teams, the SharePoint file picker; in WhatsApp, the PDF viewer) instead of the page you had left: the address of an embedded frame was saved as the last page.

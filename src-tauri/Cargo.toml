@@ -66,9 +66,9 @@ notify-rust = "4"
 # Same version tauri/tao use; needed for the per-window Wayland app_id
 # (platform/linux/window_identity.rs).
 gtk = "0.18"
-# Same version wry uses; page address and cookie policy of the tab webviews
-# (platform/linux/webview_ext.rs).
-webkit2gtk = "2.0"
+# Same version wry uses; page address, cookie policy and file drop of the tab
+# webviews (platform/linux/webview_ext.rs and file_drop.rs).
+webkit2gtk = { version = "2.0", features = ["v2_40"] }
 # Tray icons over StatusNotifierItem, so a left click can open the app
 # (libappindicator, behind Tauri's tray, only ever opens the menu), see
 # platform/linux/tray_sni.rs. tokio is the same runtime Tauri already uses.

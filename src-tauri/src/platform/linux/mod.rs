@@ -1,4 +1,5 @@
 pub mod child_layout;
+pub mod file_drop;
 pub mod notifications;
 pub mod shortcuts;
 pub mod titlebar;

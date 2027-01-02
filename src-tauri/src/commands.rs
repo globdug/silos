@@ -2081,7 +2081,9 @@ fn open_tab_internal(
     }
     #[cfg(target_os = "linux")]
     {
-        webview_builder = webview_builder.initialization_script(crate::platform::webview::TEAMS_WEBRTC_STAND_IN_SCRIPT);
+        webview_builder = webview_builder
+            .initialization_script(crate::platform::webview::TEAMS_WEBRTC_STAND_IN_SCRIPT)
+            .initialization_script(crate::platform::webview::FILE_DROP_SCRIPT);
     }
     #[cfg(target_os = "linux")]
     if let Some(user_agent) = crate::platform::webview::user_agent_override(&[&home_url, &url]) {
@@ -2187,6 +2189,7 @@ fn open_tab_internal(
     #[cfg(target_os = "linux")]
     {
         crate::platform::webview::allow_third_party_cookies(&tab_webview);
+        crate::platform::webview::setup_file_drop(&tab_webview);
         let handle = app_handle.clone();
         let (app_id, subspace_id, tab_id) = (app_id.to_string(), subspace_id.to_string(), tab_id.clone());
         crate::platform::webview::watch_page_url(&tab_webview, move |url| {
